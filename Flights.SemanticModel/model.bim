@@ -1,0 +1,389 @@
+{
+  "name": "Flights",
+  "compatibilityLevel": 1601,
+  "model": {
+    "culture": "ru-RU",
+    "defaultPowerBIDataSourceVersion": "powerBI_V3",
+    "sourceQueryCulture": "en-US",
+    "tables": [
+      {
+        "name": "Flights",
+        "columns": [
+          {
+            "name": "DateKey",
+            "dataType": "int64",
+            "sourceColumn": "DateKey",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "HourKey",
+            "dataType": "int64",
+            "sourceColumn": "HourKey",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "OriginKey",
+            "dataType": "string",
+            "sourceColumn": "OriginKey",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "CarrierKey",
+            "dataType": "string",
+            "sourceColumn": "CarrierKey",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "Destination",
+            "dataType": "string",
+            "sourceColumn": "Destination",
+            "summarizeBy": "none",
+            "isHidden": false
+          },
+          {
+            "name": "ArrDelay",
+            "dataType": "int64",
+            "sourceColumn": "ArrDelay",
+            "summarizeBy": "none",
+            "isHidden": false
+          },
+          {
+            "name": "DepDelay",
+            "dataType": "int64",
+            "sourceColumn": "DepDelay",
+            "summarizeBy": "none",
+            "isHidden": false
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Flights",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Raw = Csv.Document(Web.Contents(\"https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/nycflights13/flights.csv\"),[Delimiter=\",\", Columns=20, Encoding=65001, QuoteStyle=QuoteStyle.Csv]),",
+                "    Headers = Table.PromoteHeaders(Raw, [PromoteAllScalars=true]),",
+                "    Fields = Table.SelectColumns(Headers,{\"year\",\"month\",\"day\",\"hour\",\"origin\",\"carrier\",\"dest\",\"arr_delay\",\"dep_delay\"}),",
+                "    Clean = Table.ReplaceValue(Fields,\"\",null,Replacer.ReplaceValue,{\"arr_delay\",\"dep_delay\"}),",
+                "    Typed = Table.TransformColumnTypes(Clean,{{\"year\",Int64.Type},{\"month\",Int64.Type},{\"day\",Int64.Type},{\"hour\",Int64.Type},{\"arr_delay\",Int64.Type},{\"dep_delay\",Int64.Type},{\"carrier\",type text},{\"dest\",type text},{\"origin\",type text}},\"en-US\"),",
+                "    Dated = Table.AddColumn(Typed,\"DateKey\",each [year]*10000+[month]*100+[day],Int64.Type),",
+                "    Result = Table.RenameColumns(Table.RemoveColumns(Dated,{\"year\",\"month\",\"day\"}),{{\"hour\",\"HourKey\"},{\"origin\",\"OriginKey\"},{\"carrier\",\"CarrierKey\"},{\"dest\",\"Destination\"},{\"arr_delay\",\"ArrDelay\"},{\"dep_delay\",\"DepDelay\"}})",
+                "in",
+                "    Result"
+              ]
+            }
+          }
+        ],
+        "measures": [
+          {
+            "name": "По расписанию",
+            "expression": "COUNTROWS(Flights)",
+            "formatString": "#,0",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Известно прибытие",
+            "expression": "COUNT(Flights[ArrDelay])",
+            "formatString": "#,0",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Нет данных",
+            "expression": "[По расписанию] - [Известно прибытие]",
+            "formatString": "#,0",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Полнота",
+            "expression": "DIVIDE([Известно прибытие], [По расписанию])",
+            "formatString": "0.00%",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Опоздали",
+            "expression": "COALESCE(CALCULATE(COUNTROWS(Flights), KEEPFILTERS(Flights[ArrDelay] >= 15)), 0)",
+            "formatString": "#,0",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Риск задержки",
+            "expression": "DIVIDE([Опоздали], [Известно прибытие])",
+            "formatString": "0.00%",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "P90 минут",
+            "expression": "PERCENTILEX.INC(FILTER(Flights, NOT ISBLANK(Flights[ArrDelay])), Flights[ArrDelay], 0.9)",
+            "formatString": "0.0",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Часы задержек",
+            "expression": "DIVIDE(SUMX(Flights, MAX(Flights[ArrDelay], 0)), 60)",
+            "formatString": "#,0.0",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Задержаны на час",
+            "expression": "COALESCE(CALCULATE(COUNTROWS(Flights), KEEPFILTERS(Flights[ArrDelay] >= 60)), 0)",
+            "formatString": "#,0",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Риск от часа",
+            "expression": "DIVIDE([Задержаны на час], [Известно прибытие])",
+            "formatString": "0.00%",
+            "displayFolder": "Пунктуальность"
+          },
+          {
+            "name": "Риск по всем часам",
+            "expression": "CALCULATE([Риск задержки], REMOVEFILTERS('Schedule'))",
+            "formatString": "0.00%",
+            "displayFolder": "Сравнение"
+          },
+          {
+            "name": "Разрыв пп",
+            "expression": "IF(NOT ISBLANK([Риск задержки]), 100 * ([Риск задержки] - [Риск по всем часам]))",
+            "formatString": "+0.0;-0.0;0.0",
+            "displayFolder": "Сравнение"
+          },
+          {
+            "name": "С опозданием на вылете",
+            "expression": "COUNTROWS(FILTER(Flights, Flights[DepDelay] >= 15 && NOT ISBLANK(Flights[ArrDelay])))",
+            "formatString": "#,0",
+            "displayFolder": "В пути"
+          },
+          {
+            "name": "Нагнали время",
+            "expression": "COALESCE(COUNTROWS(FILTER(Flights, Flights[DepDelay] >= 15 && NOT ISBLANK(Flights[ArrDelay]) && Flights[ArrDelay] < 15)),0)",
+            "formatString": "#,0",
+            "displayFolder": "В пути"
+          },
+          {
+            "name": "Доля наверставших",
+            "expression": "DIVIDE([Нагнали время],[С опозданием на вылете])",
+            "formatString": "0.00%",
+            "displayFolder": "В пути"
+          }
+        ]
+      },
+      {
+        "name": "Calendar",
+        "columns": [
+          {
+            "name": "DateKey",
+            "dataType": "int64",
+            "sourceColumn": "DateKey",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "Day",
+            "dataType": "dateTime",
+            "sourceColumn": "Day",
+            "summarizeBy": "none",
+            "isHidden": false,
+            "formatString": "dd.MM.yyyy"
+          },
+          {
+            "name": "Month",
+            "dataType": "string",
+            "sourceColumn": "Month",
+            "summarizeBy": "none",
+            "isHidden": false
+          },
+          {
+            "name": "Quarter",
+            "dataType": "string",
+            "sourceColumn": "Quarter",
+            "summarizeBy": "none",
+            "isHidden": false
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Calendar",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Days = Table.FromList(List.Dates(#date(2013,1,1),365,#duration(1,0,0,0)),Splitter.SplitByNothing(),{\"Day\"}),",
+                "    Typed = Table.TransformColumnTypes(Days,{{\"Day\",type date}}),",
+                "    Keys = Table.AddColumn(Typed,\"DateKey\",each 20130000+100*Date.Month([Day])+Date.Day([Day]),Int64.Type),",
+                "    Months = Table.AddColumn(Keys,\"Month\",each Date.ToText([Day],\"MM MMM\",\"ru-RU\"),type text),",
+                "    Result = Table.AddColumn(Months,\"Quarter\",each \"Q\"&Text.From(Date.QuarterOfYear([Day])),type text)",
+                "in",
+                "    Result"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Schedule",
+        "columns": [
+          {
+            "name": "HourKey",
+            "dataType": "int64",
+            "sourceColumn": "HourKey",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "Slot",
+            "dataType": "string",
+            "sourceColumn": "Slot",
+            "summarizeBy": "none",
+            "isHidden": false
+          },
+          {
+            "name": "Band",
+            "dataType": "string",
+            "sourceColumn": "Band",
+            "summarizeBy": "none",
+            "isHidden": false
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Schedule",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "let",
+                "    Hours = Table.FromList({0..23},Splitter.SplitByNothing(),{\"HourKey\"}),",
+                "    Typed = Table.TransformColumnTypes(Hours,{{\"HourKey\",Int64.Type}}),",
+                "    Label = Table.AddColumn(Typed,\"Slot\",each Text.PadStart(Text.From([HourKey]),2,\"0\")&\":00\",type text),",
+                "    Result = Table.AddColumn(Label,\"Band\",each if [HourKey]<6 then \"00–05\" else if [HourKey]<12 then \"06–11\" else if [HourKey]<18 then \"12–17\" else \"18–23\",type text)",
+                "in",
+                "    Result"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Airport",
+        "columns": [
+          {
+            "name": "OriginKey",
+            "dataType": "string",
+            "sourceColumn": "OriginKey",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "Origin",
+            "dataType": "string",
+            "sourceColumn": "Origin",
+            "summarizeBy": "none",
+            "isHidden": false
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Airport",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "#table(type table [OriginKey=text, Origin=text], {{\"EWR\",\"EWR\"}, {\"JFK\",\"JFK\"}, {\"LGA\",\"LGA\"}})"
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "name": "Airline",
+        "columns": [
+          {
+            "name": "CarrierKey",
+            "dataType": "string",
+            "sourceColumn": "CarrierKey",
+            "summarizeBy": "none",
+            "isHidden": true
+          },
+          {
+            "name": "Carrier",
+            "dataType": "string",
+            "sourceColumn": "Carrier",
+            "summarizeBy": "none",
+            "isHidden": false
+          }
+        ],
+        "partitions": [
+          {
+            "name": "Airline",
+            "mode": "import",
+            "source": {
+              "type": "m",
+              "expression": [
+                "#table(type table [CarrierKey=text, Carrier=text], {{\"9E\",\"9E\"}, {\"AA\",\"AA\"}, {\"AS\",\"AS\"}, {\"B6\",\"B6\"}, {\"DL\",\"DL\"}, {\"EV\",\"EV\"}, {\"F9\",\"F9\"}, {\"FL\",\"FL\"}, {\"HA\",\"HA\"}, {\"MQ\",\"MQ\"}, {\"OO\",\"OO\"}, {\"UA\",\"UA\"}, {\"US\",\"US\"}, {\"VX\",\"VX\"}, {\"WN\",\"WN\"}, {\"YV\",\"YV\"}})"
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "relationships": [
+      {
+        "name": "738f4280-955f-5c14-93ac-a060fbfe1864",
+        "fromTable": "Flights",
+        "fromColumn": "DateKey",
+        "toTable": "Calendar",
+        "toColumn": "DateKey",
+        "fromCardinality": "many",
+        "toCardinality": "one",
+        "crossFilteringBehavior": "oneDirection",
+        "isActive": true
+      },
+      {
+        "name": "58bab972-e38c-5191-b6ff-2fd027d7de11",
+        "fromTable": "Flights",
+        "fromColumn": "HourKey",
+        "toTable": "Schedule",
+        "toColumn": "HourKey",
+        "fromCardinality": "many",
+        "toCardinality": "one",
+        "crossFilteringBehavior": "oneDirection",
+        "isActive": true
+      },
+      {
+        "name": "53546c0b-1b21-5166-81d5-7ddc3b528a20",
+        "fromTable": "Flights",
+        "fromColumn": "OriginKey",
+        "toTable": "Airport",
+        "toColumn": "OriginKey",
+        "fromCardinality": "many",
+        "toCardinality": "one",
+        "crossFilteringBehavior": "oneDirection",
+        "isActive": true
+      },
+      {
+        "name": "cbc23c18-e71b-5627-8ca1-6beb0a0c411c",
+        "fromTable": "Flights",
+        "fromColumn": "CarrierKey",
+        "toTable": "Airline",
+        "toColumn": "CarrierKey",
+        "fromCardinality": "many",
+        "toCardinality": "one",
+        "crossFilteringBehavior": "oneDirection",
+        "isActive": true
+      }
+    ],
+    "annotations": [
+      {
+        "name": "__PBI_TimeIntelligenceEnabled",
+        "value": "0"
+      }
+    ]
+  }
+}

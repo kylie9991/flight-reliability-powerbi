@@ -1,0 +1,6 @@
+**/.pbi/
+**/__pycache__/
+flights.csv
+*.pbix
+*.abf
+.venv/

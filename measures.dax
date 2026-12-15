@@ -1,0 +1,18 @@
+DEFINE
+    MEASURE Flights[По расписанию] = COUNTROWS(Flights)
+    MEASURE Flights[Известно прибытие] = COUNT(Flights[ArrDelay])
+    MEASURE Flights[Нет данных] = [По расписанию] - [Известно прибытие]
+    MEASURE Flights[Полнота] = DIVIDE([Известно прибытие], [По расписанию])
+    MEASURE Flights[Опоздали] = COALESCE(CALCULATE(COUNTROWS(Flights), KEEPFILTERS(Flights[ArrDelay] >= 15)), 0)
+    MEASURE Flights[Риск задержки] = DIVIDE([Опоздали], [Известно прибытие])
+    MEASURE Flights[P90 минут] = PERCENTILEX.INC(FILTER(Flights, NOT ISBLANK(Flights[ArrDelay])), Flights[ArrDelay], 0.9)
+    MEASURE Flights[Часы задержек] = DIVIDE(SUMX(Flights, MAX(Flights[ArrDelay], 0)), 60)
+    MEASURE Flights[Задержаны на час] = COALESCE(CALCULATE(COUNTROWS(Flights), KEEPFILTERS(Flights[ArrDelay] >= 60)), 0)
+    MEASURE Flights[Риск от часа] = DIVIDE([Задержаны на час], [Известно прибытие])
+    MEASURE Flights[Риск по всем часам] = CALCULATE([Риск задержки], REMOVEFILTERS('Schedule'))
+    MEASURE Flights[Разрыв пп] = IF(NOT ISBLANK([Риск задержки]), 100 * ([Риск задержки] - [Риск по всем часам]))
+    MEASURE Flights[С опозданием на вылете] = COUNTROWS(FILTER(Flights, Flights[DepDelay] >= 15 && NOT ISBLANK(Flights[ArrDelay])))
+    MEASURE Flights[Нагнали время] = COALESCE(COUNTROWS(FILTER(Flights, Flights[DepDelay] >= 15 && NOT ISBLANK(Flights[ArrDelay]) && Flights[ArrDelay] < 15)),0)
+    MEASURE Flights[Доля наверставших] = DIVIDE([Нагнали время],[С опозданием на вылете])
+EVALUATE
+SUMMARIZECOLUMNS('Schedule'[Band], "N", [Известно прибытие], "Delay15", [Риск задержки], "P90", [P90 минут], "Recovery", [Доля наверставших])
